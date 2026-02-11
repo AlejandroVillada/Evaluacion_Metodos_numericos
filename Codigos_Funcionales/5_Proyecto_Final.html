@@ -2,28 +2,32 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>5. Entrega Final - Filtros</title>
+    <title>5. Entrega Final - Filtros Pro</title>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
     <style>
         body { background: #222; color: #f0f0f0; font-family: 'Segoe UI', sans-serif; text-align: center; }
         .main-stage { position: relative; width: 640px; height: 480px; margin: 20px auto; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); overflow: hidden; border: 4px solid #ffd700; background: black; }
         video { position: absolute; top: 0; left: 0; transform: scaleX(-1); visibility: hidden; }
         canvas { position: absolute; top: 0; left: 0; transform: scaleX(-1); width: 100%; height: 100%; }
-        .controls { display: flex; justify-content: center; gap: 15px; padding: 20px; background: #333; margin-top: -4px; }
+        .controls { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; padding: 15px; background: #333; margin-top: -4px; }
         button { 
-            background: #444; color: white; border: 2px solid #ffd700; padding: 12px 25px; 
-            border-radius: 30px; font-size: 14px; cursor: pointer; text-transform: uppercase; letter-spacing: 1px; transition: 0.3s;
+            background: #444; color: white; border: 2px solid #ffd700; padding: 10px 20px; 
+            border-radius: 30px; font-size: 13px; cursor: pointer; text-transform: uppercase; font-weight: bold; transition: 0.3s;
         }
-        button:hover { background: #ffd700; color: #000; box-shadow: 0 0 20px #ffd700; }
-        button.active { background: #ffd700; color: #000; font-weight: bold; transform: scale(1.1); }
+        button:hover { background: #ffd700; color: #000; box-shadow: 0 0 15px #ffd700; }
+        button.active { background: #ffd700; color: #000; transform: scale(1.05); }
+        /* Estilo especial para el botón de Malla */
+        .mesh-btn { border-color: #00ff00; color: #00ff00; }
+        .mesh-btn:hover, .mesh-btn.active { background: #00ff00; color: black; box-shadow: 0 0 15px #00ff00; }
         #status { color: yellow; margin-top: 10px; font-size: 12px; }
     </style>
 </head>
 <body>
-    <h1>🌟 PROYECTO FINAL: MÉTODOS NUMÉRICOS 🌟</h1>
+    <h1>PROYECTO FINAL</h1>
     <div id="status">Iniciando sistema...</div>
     <div class="main-stage">
-        <video id="video" autoplay playsinline hidden></video>
+        <video id="video" autoplay playsinline></video>
         <canvas id="canvas" width="640" height="480"></canvas>
     </div>
     <div class="controls">
@@ -31,6 +35,7 @@
         <button onclick="toggle(this, 'bigote')">🥸 Bigote Fino</button>
         <button onclick="toggle(this, 'cuernos')">😈 Cuernos</button>
         <button onclick="toggle(this, 'lunar')">⚫ Lunar</button>
+        <button class="mesh-btn" onclick="toggle(this, 'malla')">🕸️ Malla 468</button>
     </div>
 
     <script>
@@ -38,7 +43,8 @@
         const canvas = document.getElementById("canvas");
         const ctx = canvas.getContext("2d");
         const statusDiv = document.getElementById("status");
-        let activeFilters = { sombrero: false, bigote: false, cuernos: false, lunar: false };
+        
+        let activeFilters = { sombrero: false, bigote: false, cuernos: false, lunar: false, malla: false };
 
         function toggle(btn, type) { activeFilters[type] = !activeFilters[type]; btn.classList.toggle("active"); }
 
@@ -48,13 +54,21 @@
         faceMesh.onResults(results => {
             statusDiv.innerText = "Sistema Activo - Detectando rostro...";
             ctx.clearRect(0, 0, canvas.width, canvas.height);
-            
-            // DIBUJAR VIDEO: Aquí estaba el error. Forzamos el dibujo de la imagen entrante.
             ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
             
             if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
                 statusDiv.innerText = "Rostro Detectado";
                 const lm = results.multiFaceLandmarks[0];
+
+                // 1. DIBUJAR MALLA (Si está activa)
+                if (activeFilters.malla) {
+                    // Usamos la utilidad oficial de MediaPipe para dibujar la teselación
+                    drawConnectors(ctx, lm, FACEMESH_TESSELATION, {color: '#00FF00', lineWidth: 0.5});
+                    // Opcional: Dibujar puntos
+                    // drawLandmarks(ctx, lm, {color: '#FF0000', lineWidth: 0.5, radius: 1}); 
+                }
+
+                // 2. DIBUJAR FILTROS
                 if (activeFilters.sombrero) drawSombrero(lm);
                 if (activeFilters.bigote) drawThinMustache(lm);
                 if (activeFilters.cuernos) drawDevilHorns(lm);
@@ -62,7 +76,7 @@
             }
         });
 
-        // 🎩 Sombrero Premium
+        // --- FUNCIONES DE DIBUJO ---
         function drawSombrero(lm) {
             const left = lm[234], right = lm[454], top = lm[10];
             const cx = (left.x + right.x) / 2 * canvas.width;
@@ -71,7 +85,6 @@
             ctx.fillStyle = "#d4a017"; ctx.beginPath(); ctx.ellipse(cx, by, w/2, 20, 0, 0, Math.PI*2); ctx.fill(); 
             ctx.fillStyle = "#b8860b"; ctx.fillRect(cx - (w*0.45)/2, by - 80, w*0.45, 80); 
         }
-        // 🥸 Bigote Fino
         function drawThinMustache(lm) {
             const nose = lm[2], l = lm[61], r = lm[291];
             const cx = nose.x * canvas.width, cy = nose.y * canvas.height + 8;
@@ -79,13 +92,9 @@
             const h = w * 0.2;
             ctx.strokeStyle = "black"; ctx.lineWidth = 4; ctx.lineCap = "round";
             ctx.beginPath();
-            ctx.moveTo(cx, cy); 
-            ctx.quadraticCurveTo(cx - w/4, cy - h, cx - w/2, cy); 
-            ctx.moveTo(cx, cy);
-            ctx.quadraticCurveTo(cx + w/4, cy - h, cx + w/2, cy); 
-            ctx.stroke();
+            ctx.moveTo(cx, cy); ctx.quadraticCurveTo(cx - w/4, cy - h, cx - w/2, cy); 
+            ctx.moveTo(cx, cy); ctx.quadraticCurveTo(cx + w/4, cy - h, cx + w/2, cy); ctx.stroke();
         }
-        // 😈 Cuernos
         function drawDevilHorns(lm) {
             const l = lm[127], r = lm[356], t = lm[10];
             const y = t.y * canvas.height - 15;
@@ -93,35 +102,17 @@
             ctx.beginPath(); ctx.moveTo(l.x*canvas.width, y); ctx.quadraticCurveTo(l.x*canvas.width-30, y-80, l.x*canvas.width-5, y-80); ctx.lineTo(l.x*canvas.width+10, y); ctx.fill();
             ctx.beginPath(); ctx.moveTo(r.x*canvas.width, y); ctx.quadraticCurveTo(r.x*canvas.width+30, y-80, r.x*canvas.width+5, y-80); ctx.lineTo(r.x*canvas.width-10, y); ctx.fill();
         }
-        // ⚫ Lunar
         function drawMole(lm) {
             const c = lm[205]; ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(c.x*canvas.width, c.y*canvas.height, 4, 0, Math.PI*2); ctx.fill();
         }
 
-        // ARRANQUE BLINDADO DE CÁMARA
-        async function startCamera() {
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({video: {width: 640, height: 480}});
-                video.srcObject = stream;
-                
-                // Esperar a que el video tenga datos reales antes de enviarlo a MediaPipe
-                video.onloadeddata = () => {
-                    statusDiv.innerText = "Cámara lista. Iniciando procesador...";
-                    video.play();
-                    startLoop();
-                };
-            } catch (e) {
-                statusDiv.innerText = "Error: " + e.message;
-            }
-        }
-
-        async function startLoop() {
-            // Loop infinito de procesamiento
-            await faceMesh.send({image: video});
-            requestAnimationFrame(startLoop);
-        }
-
-        startCamera();
+        // --- ARRANQUE ---
+        navigator.mediaDevices.getUserMedia({video: true}).then(stream => {
+            video.srcObject = stream;
+            video.play();
+            const loop = async () => { await faceMesh.send({image: video}); requestAnimationFrame(loop); };
+            loop();
+        });
     </script>
 </body>
 </html>
