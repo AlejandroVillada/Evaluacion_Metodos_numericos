@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Filtro Sobel - Métodos Numéricos</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+    <style>
+        body { background: #111; color: white; font-family: monospace; text-align: center; }
+        h2 { color: #00ff00; text-shadow: 0 0 10px #00ff00; }
+        canvas { border: 2px solid #00ff00; border-radius: 10px; max-width: 100%; }
+        .info { margin: 10px; color: #aaa; }
+        button { background: #00ff00; border: none; padding: 10px 20px; cursor: pointer; font-weight: bold; border-radius: 5px; }
+        button:hover { box-shadow: 0 0 15px #00ff00; }
+    </style>
+</head>
+<body>
+    <h2>2. OPERADOR SOBEL (Detección de Bordes)</h2>
+    <div class="info">Calculando gradientes Gx y Gy en tiempo real...</div>
+    <video id="video" autoplay playsinline hidden></video>
+    <canvas id="canvas" width="640" height="480"></canvas>
+    <br><button onclick="toggleSobel()">Activar/Desactivar Sobel</button>
+
+    <script>
+        const video = document.getElementById("video");
+        const canvas = document.getElementById("canvas");
+        const ctx = canvas.getContext("2d");
+        let active = true;
+
+        function toggleSobel() { active = !active; }
+
+        async function start() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                video.srcObject = stream;
+                await video.play();
+                process();
+            } catch (e) { alert("Error de cámara: " + e); }
+        }
+
+        function process() {
+            if (!video.paused && !video.ended) {
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                if (active) applySobel();
+                requestAnimationFrame(process);
+            }
+        }
+
+        function applySobel() {
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const data = imageData.data;
+            const w = canvas.width;
+            const h = canvas.height;
+            // Buffer para escala de grises para no recalcular
+            const gray = new Uint8Array(w * h);
+
+            // 1. Convertir a Grises (Método de Luminosidad)
+            for (let i = 0; i < w * h; i++) {
+                gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+            }
+
+            // 2. Aplicar Kernel Sobel
+            // Gx = [-1 0 1, -2 0 2, -1 0 1]
+            // Gy = [-1 -2 -1, 0 0 0, 1 2 1]
+            const output = new Uint8ClampedArray(data.length);
+            
+            for (let y = 1; y < h - 1; y++) {
+                for (let x = 1; x < w - 1; x++) {
+                    const i = y * w + x;
+                    
+                    // Vecinos
+                    const p00 = gray[i - w - 1], p01 = gray[i - w], p02 = gray[i - w + 1];
+                    const p10 = gray[i - 1],                        p12 = gray[i + 1];
+                    const p20 = gray[i + w - 1], p21 = gray[i + w], p22 = gray[i + w + 1];
+
+                    const gx = -p00 + p02 - 2*p10 + 2*p12 - p20 + p22;
+                    const gy = -p00 - 2*p01 - p02 + p20 + 2*p21 + p22;
+
+                    const mag = Math.sqrt(gx*gx + gy*gy);
+                    // Umbralización suave para visualización
+                    const val = mag > 50 ? mag : 0; 
+
+                    const idx = i * 4;
+                    output[idx] = val;     // R
+                    output[idx + 1] = val; // G
+                    output[idx + 2] = val; // B
+                    output[idx + 3] = 255; // Alpha
+                }
+            }
+            ctx.putImageData(new ImageData(output, w, h), 0, 0);
+        }
+
+        start();
+    </script>
+</body>
+</html>
